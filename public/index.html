@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LC Menu - Éditeur de noms</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Écran d'accueil -->
+        <div id="home-screen" class="screen active">
+            <h1>LC Menu</h1>
+            <p class="subtitle">Éditeur de noms de menu</p>
+
+            <div class="categories">
+                <div class="category-card" data-category="boissons">
+                    <div class="category-icon">🍺</div>
+                    <h2>Boissons</h2>
+                    <p class="category-stats">Chargement...</p>
+                </div>
+                <div class="category-card" data-category="cigarettes">
+                    <div class="category-icon">🚬</div>
+                    <h2>Cigarettes</h2>
+                    <p class="category-stats">Chargement...</p>
+                </div>
+                <div class="category-card" data-category="plats">
+                    <div class="category-icon">🍽️</div>
+                    <h2>Plats</h2>
+                    <p class="category-stats">Chargement...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Écran de sélection du mode -->
+        <div id="mode-screen" class="screen">
+            <button class="back-btn" onclick="goHome()">← Retour</button>
+            <h1 id="mode-title">Catégorie</h1>
+
+            <div class="mode-selection">
+                <div class="mode-card" onclick="startOneByOne()">
+                    <div class="mode-icon">📝</div>
+                    <h2>Mode Un à Un</h2>
+                    <p>Parcourir et valider chaque produit individuellement</p>
+                </div>
+                <div class="mode-card" onclick="startTable()">
+                    <div class="mode-icon">📊</div>
+                    <h2>Mode Tableau</h2>
+                    <p>Vue globale avec modification directe</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mode Un à Un -->
+        <div id="one-by-one-screen" class="screen">
+            <button class="back-btn" onclick="goToMode()">← Retour</button>
+
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill"></div>
+                <span class="progress-text" id="progress-text">0/0</span>
+            </div>
+
+            <div class="product-card-large">
+                <div class="product-info">
+                    <div class="info-row">
+                        <label>Nom système</label>
+                        <div class="info-value" id="obo-name">-</div>
+                    </div>
+                    <div class="info-row">
+                        <label>Nom suggéré</label>
+                        <div class="info-value suggested" id="obo-suggested">-</div>
+                    </div>
+                    <div class="info-row">
+                        <label>Prix</label>
+                        <div class="info-value price" id="obo-price">-</div>
+                    </div>
+                </div>
+
+                <div class="edit-section">
+                    <label>Nom définitif pour le menu</label>
+                    <input type="text" id="obo-input" class="name-input" placeholder="Entrez le nom définitif">
+                    <div class="button-group">
+                        <button class="btn btn-secondary" onclick="useSuggested()">Utiliser le suggéré</button>
+                        <button class="btn btn-primary" onclick="confirmAndNext()">Confirmer →</button>
+                    </div>
+                    <div class="delete-section">
+                        <button class="btn btn-delete" id="obo-delete-btn" onclick="toggleDeleteOneByOne()">
+                            <span class="delete-icon">🗑️</span> Supprimer ce produit
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="navigation-buttons">
+                <button class="btn btn-outline" onclick="prevProduct()">← Précédent</button>
+                <button class="btn btn-outline" onclick="nextProduct()">Suivant →</button>
+            </div>
+        </div>
+
+        <!-- Mode Tableau -->
+        <div id="table-screen" class="screen">
+            <button class="back-btn" onclick="goToMode()">← Retour</button>
+            <h1 id="table-title">Catégorie - Mode Tableau</h1>
+
+            <div class="table-container">
+                <table id="products-table">
+                    <thead>
+                        <tr>
+                            <th>Nom système</th>
+                            <th>Nom suggéré</th>
+                            <th>Nom définitif</th>
+                            <th>Prix (FC)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>

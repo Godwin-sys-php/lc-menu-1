@@ -1,0 +1,16 @@
+{
+  "name": "lc_menu",
+  "version": "1.0.0",
+  "main": "add_suggested_names.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}
