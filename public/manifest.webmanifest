@@ -1,0 +1,12 @@
+{
+  "name": "Carte · Corporus",
+  "short_name": "Carte",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/img/corporus-icon-512.png", "sizes": "500x500", "type": "image/png" },
+    { "src": "/img/corporus-icon.png", "sizes": "128x128", "type": "image/png" }
+  ]
+}

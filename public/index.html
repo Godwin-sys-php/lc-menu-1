@@ -1,269 +1,33 @@
 <!doctype html>
 <html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Validation de la carte</title>
-<style>
-  :root {
-    --bg: #ffffff; --surface: #f6f5f2; --text: #1d1c1a; --muted: #75716a; --line: #e4e1db;
-    --accent: #7a2e2e; --warn: #9a6200; --warn-bg: #fbf3e2; --off: #b5b0a8; --new: #2d6a4f; --new-bg: #e6f2ec;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161514; --surface: #1f1e1c; --text: #ecebe8; --muted: #9d988f; --line: #33312d;
-      --accent: #d98c8c; --warn: #e2b049; --warn-bg: #2b2415; --off: #5f5b55; --new: #7cc4a0; --new-bg: #17271f; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 860px; margin: 0 auto; padding: 0 16px 120px; }
-  header.top { padding: 28px 0 12px; }
-  h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 30px; margin: 0 0 6px; }
-  .sub { color: var(--muted); font-size: 13.5px; max-width: 680px; }
-  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
-    display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 0; font-size: 13.5px; }
-  .bar label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--muted); }
-  .bar .count { font-weight: 600; }
-  .bar .spacer { flex: 1; }
-  #status { color: var(--muted); min-width: 90px; }
-  #status.err { color: var(--accent); }
-  button, .btn { font: inherit; font-size: 13.5px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
-    padding: 6px 12px; border-radius: 6px; cursor: pointer; text-decoration: none; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  @media (prefers-color-scheme: dark) { button.primary { color: #161514; } }
-  button.link { background: none; border: none; color: var(--accent); padding: 8px 0; }
-  h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 24px; margin: 36px 0 4px;
-    padding-bottom: 6px; border-bottom: 2px solid var(--text); }
-  h3 { font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 22px 0 4px; }
-  input[type=checkbox] { accent-color: var(--accent); }
-  .row { display: grid; grid-template-columns: 22px 1fr auto; gap: 1px 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-  .row input[type=checkbox] { margin: 4px 0 0; width: 16px; height: 16px; cursor: pointer; }
-  .name, .price { outline: none; border-radius: 3px; padding: 0 2px; }
-  .name:focus, .price:focus { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-  .name { font-weight: 500; }
-  .price { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .price::after { content: " CDF"; color: var(--muted); font-size: 12px; }
-  .meta { grid-column: 2 / 4; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
-  .tag { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--surface); color: var(--muted); }
-  .tag.confirm { background: var(--warn-bg); color: var(--warn); }
-  .tag.new { background: var(--new-bg); color: var(--new); }
-  .note { color: var(--warn); }
-  .meta button.link { padding: 0; font-size: 12.5px; }
-  .row.off .name, .row.off .price { color: var(--off); text-decoration: line-through; text-decoration-thickness: 1px; }
-  .changed { color: var(--accent) !important; }
-  .hidden { display: none !important; }
-  form.add { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
-  form.add input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
-  form.add input[name=nom] { flex: 1 1 220px; }
-  form.add input[name=prix] { width: 130px; }
-  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text);
-    width: min(640px, calc(100% - 32px)); padding: 18px; }
-  dialog::backdrop { background: rgba(0,0,0,.35); }
-  textarea { width: 100%; height: 300px; font: 13px/1.45 ui-monospace, Menlo, monospace; background: var(--surface);
-    color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
-  .dlg-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header class="top">
-    <h1>Proposition de carte</h1>
-    <div class="sub">Ventes du 28/10/2025 au 27/10/2026, prix en CDF tels qu’ils sont sur la fiche. Cochez ce qui va sur la carte. Le nom et le prix se corrigent en cliquant dessus. Chaque changement est enregistré tout de suite. « j » = jours de vente sur 364.</div>
-  </header>
-  <div class="bar">
-    <span><span class="count" id="count">0</span> produits retenus</span>
-    <span id="changes"></span>
-    <label><input type="checkbox" id="showConfirm" checked> À confirmer</label>
-    <label><input type="checkbox" id="showRemoved"> Retirés</label>
-    <span class="spacer"></span>
-    <span id="status"></span>
-    <a class="btn" href="/carte.csv">Télécharger la carte</a>
-    <button class="primary" id="export">Résumé des changements</button>
-  </div>
-  <main id="menu"></main>
-</div>
-<dialog id="dlg">
-  <div style="margin-bottom:8px">Changements par rapport à la proposition :</div>
-  <textarea id="out" readonly></textarea>
-  <div class="dlg-actions"><span id="copied" class="sub" style="align-self:center"></span><button id="close">Fermer</button></div>
-</dialog>
-<script>
-let DATA = null;
-const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-const parsePrice = s => { const n = parseInt(String(s).replace(/\D/g, ''), 10); return Number.isNaN(n) ? null : n; };
-const proposed = i => i.decision === 'carte';
-const dateFr = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
-const sansCasse = s => s.toLowerCase().replace(/['’]/g, '');
-
-function status(text, err = false) {
-  const s = document.getElementById('status');
-  s.textContent = text; s.className = err ? 'err' : '';
-}
-
-async function api(method, url, body) {
-  status('Enregistrement…');
-  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
-  if (!res.ok) {
-    const msg = (await res.json().catch(() => ({}))).error || `Erreur ${res.status}`;
-    status(msg, true);
-    throw new Error(msg);
-  }
-  status('Enregistré');
-  return res.status === 204 ? null : res.json();
-}
-
-async function load() {
-  const res = await fetch('/api/carte');
-  DATA = await res.json();
-  render();
-}
-
-function render() {
-  const menu = document.getElementById('menu');
-  menu.innerHTML = '';
-  const rang = { 'carte': 0, 'ajout': 0, 'à confirmer': 1, 'retirer': 2 };
-  for (const [titre, sections] of DATA.ordre) {
-    const h2 = document.createElement('h2'); h2.textContent = titre; menu.appendChild(h2);
-    for (const sec of sections) {
-      const list = DATA.items.filter(i => i.section === sec)
-        .sort((a, b) => rang[a.decision] - rang[b.decision] || (b.jours_vendus_12m ?? -1) - (a.jours_vendus_12m ?? -1));
-      const block = document.createElement('section');
-      if (sections.length > 1) { const h3 = document.createElement('h3'); h3.textContent = sec; block.appendChild(h3); }
-      for (const i of list) block.appendChild(row(i));
-      block.appendChild(addForm(sec));
-      menu.appendChild(block);
-    }
-  }
-  applyFilters(); summary();
-}
-
-function row(i) {
-  const el = document.createElement('div');
-  el.className = 'row'; el.dataset.id = i.id; el.dataset.decision = i.decision;
-  const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = i.on;
-  cb.setAttribute('aria-label', i.nom);
-  const name = document.createElement('div'); name.className = 'name'; name.contentEditable = 'plaintext-only'; name.textContent = i.nom;
-  const price = document.createElement('div'); price.className = 'price'; price.contentEditable = 'plaintext-only'; price.textContent = fmt(i.prix);
-  const meta = document.createElement('div'); meta.className = 'meta';
-  const tags = [];
-  if (i.decision === 'à confirmer') tags.push(['à confirmer', 'confirm']);
-  if (i.decision === 'retirer') tags.push(['retiré', '']);
-  if (i.decision === 'ajout') tags.push(['ajouté', 'new']);
-  if (i.raison.startsWith('nouveau')) tags.push(['nouveau', 'new']);
-  for (const [t, cls] of tags) { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = t; meta.appendChild(s); }
-  const facts = document.createElement('span');
-  if (i.decision === 'ajout') facts.textContent = 'pas dans la base de caisse';
-  else facts.textContent = `${i.jours_vendus_12m} j · dernière vente ${dateFr(i.derniere_vente) || '—'} · fiche ${i.id}` +
-    (sansCasse(i.nom_base) !== sansCasse(i.nom_carte) ? ` (« ${i.nom_base} » dans la base)` : '');
-  meta.appendChild(facts);
-  const why = [i.decision !== 'carte' || i.raison.startsWith('taille') ? i.raison : '', i.remarque].filter(Boolean).join(' ; ');
-  if (why) { const n = document.createElement('span'); n.className = 'note'; n.textContent = why; meta.appendChild(n); }
-  if (i.decision === 'ajout') {
-    const del = document.createElement('button'); del.className = 'link'; del.textContent = 'supprimer';
-    del.addEventListener('click', async () => {
-      await api('DELETE', `/api/items/${i.id}`);
-      DATA.items = DATA.items.filter(x => x !== i); el.remove(); summary();
-    });
-    meta.appendChild(del);
-  }
-  el.append(cb, name, price, meta);
-
-  const mark = () => {
-    el.classList.toggle('off', !i.on);
-    name.classList.toggle('changed', i.decision !== 'ajout' && i.nom !== i.nom_carte);
-    price.classList.toggle('changed', i.decision !== 'ajout' && i.prix !== i.prix_cdf);
-  };
-  const save = async patch => {
-    try { Object.assign(i, await api('PATCH', `/api/items/${i.id}`, patch)); }
-    catch { cb.checked = i.on; name.textContent = i.nom; price.textContent = fmt(i.prix); }
-    mark(); summary();
-  };
-  cb.addEventListener('change', () => save({ on: cb.checked }));
-  for (const f of [name, price]) f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); f.blur(); } });
-  name.addEventListener('blur', () => {
-    const v = name.textContent.trim();
-    if (!v) { name.textContent = i.nom; return; }
-    if (v !== i.nom) save({ nom: v });
-  });
-  price.addEventListener('blur', () => {
-    const v = parsePrice(price.textContent);
-    if (v === null) { price.textContent = fmt(i.prix); return; }
-    price.textContent = fmt(v);
-    if (v !== i.prix) save({ prix: v });
-  });
-  mark();
-  return el;
-}
-
-function addForm(section) {
-  const wrap = document.createElement('div');
-  const open = document.createElement('button'); open.className = 'link'; open.textContent = '+ Ajouter un produit';
-  const form = document.createElement('form'); form.className = 'add hidden';
-  form.innerHTML = '<input name="nom" placeholder="Nom sur la carte" required><input name="prix" placeholder="Prix CDF" inputmode="numeric" required><button class="primary">Ajouter</button><button type="button" class="cancel">Annuler</button>';
-  open.addEventListener('click', () => { form.classList.remove('hidden'); open.classList.add('hidden'); form.nom.focus(); });
-  form.querySelector('.cancel').addEventListener('click', () => { form.reset(); form.classList.add('hidden'); open.classList.remove('hidden'); });
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const prix = parsePrice(form.prix.value);
-    if (prix === null) { status('Prix invalide', true); return; }
-    const item = await api('POST', '/api/items', { section, nom: form.nom.value, prix });
-    DATA.items.push(item);
-    wrap.before(row(item)); form.reset(); form.classList.add('hidden'); open.classList.remove('hidden'); summary();
-  });
-  wrap.append(open, form);
-  return wrap;
-}
-
-function applyFilters() {
-  const sc = document.getElementById('showConfirm').checked, sr = document.getElementById('showRemoved').checked;
-  document.querySelectorAll('.row').forEach(r => {
-    const i = DATA.items.find(x => String(x.id) === r.dataset.id);
-    const d = r.dataset.decision;
-    r.classList.toggle('hidden', !i.on && ((d === 'à confirmer' && !sc) || (d === 'retirer' && !sr)));
-  });
-}
-
-function diff() {
-  const add = [], drop = [], ren = [], px = [], nouveaux = [];
-  for (const i of DATA.items) {
-    if (i.decision === 'ajout') { if (i.on) nouveaux.push(i); continue; }
-    if (i.on && !proposed(i)) add.push(i);
-    if (!i.on && proposed(i)) drop.push(i);
-    if (i.nom !== i.nom_carte) ren.push(i);
-    if (i.prix !== i.prix_cdf) px.push(i);
-  }
-  return { add, drop, ren, px, nouveaux };
-}
-
-function summary() {
-  document.getElementById('count').textContent = DATA.items.filter(i => i.on).length;
-  const d = diff(), n = d.add.length + d.drop.length + d.ren.length + d.px.length + d.nouveaux.length;
-  document.getElementById('changes').textContent = n ? `· ${n} changement${n > 1 ? 's' : ''} par rapport à la proposition` : '';
-}
-
-function exportText() {
-  const d = diff(), L = [];
-  const line = i => `${i.id} ${i.nom_carte}`;
-  L.push(`Validation de la carte : ${DATA.items.filter(i => i.on).length} produits retenus.`);
-  L.push(d.add.length ? 'Ajoutés depuis la base : ' + d.add.map(line).join(', ') : 'Ajoutés depuis la base : aucun');
-  L.push(d.drop.length ? 'Enlevés : ' + d.drop.map(line).join(', ') : 'Enlevés : aucun');
-  if (d.nouveaux.length) L.push('Nouveaux produits : ' + d.nouveaux.map(i => `${i.nom} (${i.section}, ${fmt(i.prix)})`).join(' ; '));
-  if (d.ren.length) L.push('Noms : ' + d.ren.map(i => `${i.id} ${i.nom_carte} → ${i.nom}`).join(' ; '));
-  if (d.px.length) L.push('Prix : ' + d.px.map(i => `${i.id} ${i.nom_carte} ${fmt(i.prix_cdf)} → ${fmt(i.prix)}`).join(' ; '));
-  return L.join('\n');
-}
-
-document.getElementById('showConfirm').addEventListener('change', applyFilters);
-document.getElementById('showRemoved').addEventListener('change', applyFilters);
-document.getElementById('export').addEventListener('click', async () => {
-  const t = exportText(), out = document.getElementById('out'), msg = document.getElementById('copied');
-  out.value = t; msg.textContent = '';
-  document.getElementById('dlg').showModal();
-  try { await navigator.clipboard.writeText(t); msg.textContent = 'Copié.'; } catch (e) { out.select(); }
-});
-document.getElementById('close').addEventListener('click', () => document.getElementById('dlg').close());
-load().catch(() => status('Impossible de charger la carte', true));
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="robots" content="noindex" />
+    <title>Carte · Corporus</title>
+    <link rel="icon" type="image/png" href="/img/favicon.png" />
+    <link rel="apple-touch-icon" href="/img/corporus-icon-512.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="entete">
+      <a class="marque" href="#/">
+        <img src="/img/corporus-icon.png" alt="Corporus" />
+        <b>Carte</b><span>· Corporus</span>
+      </a>
+      <a class="icone-btn" href="/carte.csv" aria-label="Télécharger la carte" title="Télécharger la carte">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+      </a>
+    </header>
+    <main id="app" class="contenu"><div class="chargement"></div></main>
+    <div id="fenetre"></div>
+    <div id="toast" class="toast" role="status"></div>
+  </body>
 </html>
