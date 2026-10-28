@@ -1,3 +1,5 @@
-openai_api_key.txt
-package-lock.json
 node_modules/
+data/
+.env
+openai_api_key.txt
+.DS_Store

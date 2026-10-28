@@ -2,209 +2,113 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 
+// En prod, vpsctl lie le .env de l'app dans le dossier de la release.
+try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOSTNAME || '127.0.0.1';
+// Les données vivent hors du code, pour survivre aux déploiements.
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const CARTE = path.join(DATA_DIR, 'carte.json');
+const JOURNAL = path.join(DATA_DIR, 'journal.jsonl');
+
+function lireCarte() {
+    return JSON.parse(fs.readFileSync(CARTE, 'utf-8'));
+}
+
+function ecrireCarte(carte, changement) {
+    const tmp = CARTE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(carte, null, 1), 'utf-8');
+    fs.renameSync(tmp, CARTE);
+    fs.appendFileSync(JOURNAL, JSON.stringify({ le: new Date().toISOString(), ...changement }) + '\n', 'utf-8');
+}
+
 const app = express();
-const PORT = 3000;
-
 app.use(express.json());
-app.use(express.static('public'));
 
-// Fonction pour parser un CSV
-function parseCSV(filename) {
-    const content = fs.readFileSync(filename, 'utf-8');
-    const lines = content.split('\n').filter(l => l.trim());
-    const headers = lines[0].split(';').map(h => h.replace(/"/g, '').replace(/^\uFEFF/, ''));
-
-    const products = [];
-    for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(';').map(v => v.replace(/"/g, ''));
-        const product = {};
-        headers.forEach((h, idx) => {
-            product[h] = values[idx] || '';
-        });
-        product._lineIndex = i;
-        products.push(product);
-    }
-
-    return { headers, products };
-}
-
-// Fonction pour sauvegarder un CSV
-function saveCSV(filename, headers, products) {
-    const headerLine = headers.map(h => `"${h}"`).join(';');
-    const lines = [headerLine];
-
-    for (const product of products) {
-        const values = headers.map(h => `"${product[h] || ''}"`);
-        lines.push(values.join(';'));
-    }
-
-    fs.writeFileSync(filename, lines.join('\n'), 'utf-8');
-}
-
-// API: Liste des catégories
-app.get('/api/categories', (req, res) => {
-    res.json([
-        { id: 'boissons', name: 'Boissons', file: 'boissons.csv' },
-        { id: 'cigarettes', name: 'Cigarettes', file: 'cigarettes.csv' },
-        { id: 'plats', name: 'Plats', file: 'plats.csv' }
-    ]);
+// Mot de passe facultatif : actif seulement si MENU_PASSWORD est posé.
+app.use((req, res, next) => {
+    const motDePasse = process.env.MENU_PASSWORD;
+    if (!motDePasse) return next();
+    const [, encode] = (req.headers.authorization || '').split(' ');
+    const identifiants = Buffer.from(encode || '', 'base64').toString();
+    if (identifiants.slice(identifiants.indexOf(':') + 1) === motDePasse) return next();
+    res.set('WWW-Authenticate', 'Basic realm="Carte"').status(401).send('Accès protégé');
 });
 
-// API: Récupérer les produits d'une catégorie
-app.get('/api/products/:category', (req, res) => {
-    const category = req.params.category;
-    const files = {
-        boissons: 'boissons.csv',
-        cigarettes: 'cigarettes.csv',
-        plats: 'plats.csv'
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/api/carte', (req, res) => {
+    res.json(lireCarte());
+});
+
+// Modifier un produit : cocher / décocher, nom, prix, rubrique.
+app.patch('/api/items/:id', (req, res) => {
+    const carte = lireCarte();
+    const item = carte.items.find(i => String(i.id) === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Produit introuvable' });
+
+    const { on, nom, prix, section } = req.body;
+    if (on !== undefined && typeof on !== 'boolean') return res.status(400).json({ error: 'on doit être vrai ou faux' });
+    if (nom !== undefined && (typeof nom !== 'string' || !nom.trim())) return res.status(400).json({ error: 'Nom vide' });
+    if (prix !== undefined && !(Number.isInteger(prix) && prix >= 0)) return res.status(400).json({ error: 'Prix invalide' });
+    if (section !== undefined && !carte.ordre.some(([, sections]) => sections.includes(section))) return res.status(400).json({ error: 'Rubrique inconnue' });
+
+    const avant = { on: item.on, nom: item.nom, prix: item.prix, section: item.section };
+    if (on !== undefined) item.on = on;
+    if (nom !== undefined) item.nom = nom.trim();
+    if (prix !== undefined) item.prix = prix;
+    if (section !== undefined) item.section = section;
+
+    ecrireCarte(carte, { action: 'modification', id: item.id, avant, apres: { on: item.on, nom: item.nom, prix: item.prix, section: item.section } });
+    res.json(item);
+});
+
+// Ajouter un produit qui n'est pas dans la proposition.
+app.post('/api/items', (req, res) => {
+    const carte = lireCarte();
+    const { section, nom, prix } = req.body;
+    if (!carte.ordre.some(([, sections]) => sections.includes(section))) return res.status(400).json({ error: 'Rubrique inconnue' });
+    if (typeof nom !== 'string' || !nom.trim()) return res.status(400).json({ error: 'Nom vide' });
+    if (!(Number.isInteger(prix) && prix >= 0)) return res.status(400).json({ error: 'Prix invalide' });
+
+    const numero = Math.max(0, ...carte.items.filter(i => i.decision === 'ajout').map(i => Number(i.id.split('-')[1]))) + 1;
+    const item = {
+        id: `ajout-${numero}`, decision: 'ajout', section, nom_carte: nom.trim(), nom_base: '', prix_cdf: prix,
+        jours_vendus_12m: null, derniere_vente: '', raison: '', remarque: '',
+        on: true, nom: nom.trim(), prix,
     };
-
-    if (!files[category]) {
-        return res.status(404).json({ error: 'Catégorie non trouvée' });
-    }
-
-    try {
-        const { headers, products } = parseCSV(files[category]);
-
-        // Ajouter la colonne last_name si elle n'existe pas
-        if (!headers.includes('last_name')) {
-            headers.push('last_name');
-            products.forEach(p => {
-                p.last_name = p.suggested_name || p.name;
-            });
-        }
-
-        // Ajouter la colonne a_supprimer si elle n'existe pas
-        if (!headers.includes('a_supprimer')) {
-            headers.push('a_supprimer');
-            products.forEach(p => {
-                p.a_supprimer = '';
-            });
-        }
-
-        saveCSV(files[category], headers, products);
-
-        // Retourner uniquement les champs nécessaires
-        const simplified = products.map((p, idx) => ({
-            index: idx,
-            id: p.id,
-            name: p.name,
-            price: p.price,
-            suggested_name: p.suggested_name,
-            last_name: p.last_name || p.suggested_name || p.name,
-            a_supprimer: p.a_supprimer === 'oui'
-        }));
-
-        res.json(simplified);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
+    carte.items.push(item);
+    ecrireCarte(carte, { action: 'ajout', id: item.id, apres: { nom: item.nom, prix, section } });
+    res.status(201).json(item);
 });
 
-// API: Mettre à jour le last_name d'un produit
-app.put('/api/products/:category/:index', (req, res) => {
-    const { category, index } = req.params;
-    const { last_name } = req.body;
+// Supprimer un produit ajouté (les produits de la base se décochent, ils ne se suppriment pas).
+app.delete('/api/items/:id', (req, res) => {
+    const carte = lireCarte();
+    const item = carte.items.find(i => String(i.id) === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Produit introuvable' });
+    if (item.decision !== 'ajout') return res.status(400).json({ error: 'Seuls les produits ajoutés se suppriment' });
 
-    const files = {
-        boissons: 'boissons.csv',
-        cigarettes: 'cigarettes.csv',
-        plats: 'plats.csv'
-    };
-
-    if (!files[category]) {
-        return res.status(404).json({ error: 'Catégorie non trouvée' });
-    }
-
-    try {
-        const { headers, products } = parseCSV(files[category]);
-
-        if (!headers.includes('last_name')) {
-            headers.push('last_name');
-            products.forEach(p => {
-                p.last_name = p.suggested_name || p.name;
-            });
-        }
-
-        const idx = parseInt(index);
-        if (idx < 0 || idx >= products.length) {
-            return res.status(404).json({ error: 'Produit non trouvé' });
-        }
-
-        products[idx].last_name = last_name;
-        saveCSV(files[category], headers, products);
-
-        res.json({ success: true, product: products[idx] });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
+    carte.items = carte.items.filter(i => i !== item);
+    ecrireCarte(carte, { action: 'suppression', id: item.id, avant: { nom: item.nom, prix: item.prix, section: item.section } });
+    res.status(204).end();
 });
 
-// API: Soft delete d'un produit
-app.delete('/api/products/:category/:index', (req, res) => {
-    const { category, index } = req.params;
-
-    const files = {
-        boissons: 'boissons.csv',
-        cigarettes: 'cigarettes.csv',
-        plats: 'plats.csv'
-    };
-
-    if (!files[category]) {
-        return res.status(404).json({ error: 'Catégorie non trouvée' });
-    }
-
-    try {
-        const { headers, products } = parseCSV(files[category]);
-
-        if (!headers.includes('a_supprimer')) {
-            headers.push('a_supprimer');
-            products.forEach(p => {
-                p.a_supprimer = '';
-            });
+// La carte retenue, rubrique par rubrique, à ouvrir dans un tableur.
+app.get('/carte.csv', (req, res) => {
+    const carte = lireCarte();
+    const lignes = ['rubrique;produit;prix_cdf;fiche'];
+    for (const [, sections] of carte.ordre) {
+        for (const section of sections) {
+            for (const i of carte.items.filter(i => i.section === section && i.on)) {
+                lignes.push([section, `"${i.nom.replace(/"/g, '""')}"`, i.prix, i.decision === 'ajout' ? '' : i.id].join(';'));
+            }
         }
-
-        const idx = parseInt(index);
-        if (idx < 0 || idx >= products.length) {
-            return res.status(404).json({ error: 'Produit non trouvé' });
-        }
-
-        // Toggle: si déjà supprimé, on restaure
-        products[idx].a_supprimer = products[idx].a_supprimer === 'oui' ? '' : 'oui';
-        saveCSV(files[category], headers, products);
-
-        res.json({
-            success: true,
-            deleted: products[idx].a_supprimer === 'oui',
-            product: products[idx]
-        });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
     }
+    res.type('text/csv; charset=utf-8').attachment('carte.csv').send('﻿' + lignes.join('\n'));
 });
 
-// API: Stats des catégories
-app.get('/api/stats', (req, res) => {
-    const files = {
-        boissons: 'boissons.csv',
-        cigarettes: 'cigarettes.csv',
-        plats: 'plats.csv'
-    };
-
-    const stats = {};
-    for (const [key, file] of Object.entries(files)) {
-        try {
-            const { products } = parseCSV(file);
-            const completed = products.filter(p => p.last_name && p.last_name !== p.suggested_name).length;
-            stats[key] = { total: products.length, completed };
-        } catch (e) {
-            stats[key] = { total: 0, completed: 0 };
-        }
-    }
-
-    res.json(stats);
-});
-
-app.listen(PORT, () => {
-    console.log(`Serveur démarré sur http://localhost:${PORT}`);
+app.listen(PORT, HOST, () => {
+    console.log(`Carte : http://${HOST}:${PORT} (données dans ${DATA_DIR})`);
 });
